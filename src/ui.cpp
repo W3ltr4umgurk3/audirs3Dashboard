@@ -339,63 +339,67 @@ static void dTitle(const char* t) {
   dText(t, 19, 11, 2, ML_DATUM, C_TEXT, 9);
 }
 
-// Kompakte Kachel mit Wert + Mini-Balken (DRIVE-Seite)
-static void card(int x, int y, int w, int h, uint8_t g) {
+// Mittelgrosser Ring (DRIVE): Name oben im Ring, Wert gross, Einheit + MAX in der Ringoeffnung unten.
+static void driveRing(float cx, float cy, uint8_t g) {
   const Gauge& G = gauges[g];
-  dRRect(x, y, w, h, 7, C_CARD);
-  dRRectO(x, y, w, h, 7, C_TRACK);
-  if (gBlink && inAlarm(g)) dRRectO(x, y, w, h, 7, C_BAD);
-  dText(gui[g].shortName, x + w / 2, y + 12, 2, MC_DATUM, C_DIM, 9);
+  ring(cx, cy, 55, 66, 40, g);
+  dText(gui[g].name, (int)cx, (int)cy - 30, 2, MC_DATUM, C_DIM, 9);
   char b[12];
   if (G.hasValue) {
     fmtValue(b, sizeof(b), g, G.value);
-    dText(b, x + w / 2, y + 38, 4, MC_DATUM, valColor(g, G.value), 14);
+    dText(b, (int)cx, (int)cy + 6, 7, MC_DATUM, valColor(g, G.value), 26);
   } else {
-    dText("---", x + w / 2, y + 38, 4, MC_DATUM, C_TRACK, 14);
+    dText("---", (int)cx, (int)cy + 6, 7, MC_DATUM, C_TRACK, 26);
   }
-  dUnit(G.unit, x + w / 2, y + 60, 2, C_ACC);
-  gradBar(x + 7, y + h - 15, w - 14, 5, g);
-}
-
-// Grosser Ring mit Wert in der Mitte
-static void ringBlock(float cx, float cy, float rIn, float rOut, int segs, uint8_t g,
-                      int labelDy, int valDy, int unitDy, int peakDy) {
-  const Gauge& G = gauges[g];
-  ring(cx, cy, rIn, rOut, segs, g);
-  dText(gui[g].name, (int)cx, (int)cy + labelDy, 2, MC_DATUM, C_DIM, 9);
-  char b[12];
-  if (G.hasValue) {
-    fmtValue(b, sizeof(b), g, G.value);
-    dText(b, (int)cx, (int)cy + valDy, 7, MC_DATUM, valColor(g, G.value), 26);
-  } else {
-    dText("---", (int)cx, (int)cy + valDy, 7, MC_DATUM, C_TRACK, 26);
-  }
-  dUnit(G.unit, (int)cx, (int)cy + unitDy, 2, C_ACC);
+  dUnit(G.unit, (int)cx, (int)cy + 42, 2, C_ACC);
   if (G.trackMax && G.maxValue > -99.f) {
     char m[20], v[12];
     fmtValue(v, sizeof(v), g, G.maxValue);
     snprintf(m, sizeof(m), "MAX %s", v);
-    dText(m, (int)cx, (int)cy + peakDy, 2, MC_DATUM, C_DIM, 9);
+    dText(m, (int)cx, (int)cy + 60, 1, MC_DATUM, C_DIM, 5);
+  }
+}
+
+// Kleiner Nebenwert: Name links, Wert + Einheit rechtsbuendig bis xr.
+static void driveSmall(int xl, int xr, int y, uint8_t g) {
+  const Gauge& G = gauges[g];
+  dText(gui[g].shortName, xl, y, 2, ML_DATUM, C_DIM, 9);
+  dUnit(G.unit, xr - 12, y, 2, C_ACC);
+  char b[12];
+  if (G.hasValue) {
+    fmtValue(b, sizeof(b), g, G.value);
+    dText(b, xr - 28, y, 4, MR_DATUM, valColor(g, G.value), 14);
+  } else {
+    dText("---", xr - 28, y, 4, MR_DATUM, C_TRACK, 14);
   }
 }
 
 static void pageDrive() {
   dTitle("DRIVE");
-  const float cx = 160, cy = 124;
-  ringBlock(cx, cy, 78, 94, 54, G_OIL_T, -44, -6, 32, 72);
+  // Zwei Ringe: Motoroel und Getriebe (warm?)
+  driveRing(80, 96, G_OIL_T);
+  driveRing(240, 96, G_GEAR);
 
-  // Skalenenden
-  const Gauge& T = gauges[G_OIL_T];
-  char lo[8], hi[8];
-  snprintf(lo, sizeof(lo), "%g", T.minVal);
-  snprintf(hi, sizeof(hi), "%g", T.maxVal);
-  dText(lo, (int)cx - 70, (int)cy + 82, 1, MC_DATUM, C_DIM, 5);
-  dText(hi, (int)cx + 70, (int)cy + 82, 1, MC_DATUM, C_DIM, 5);
+  // Nebenwerte
+  driveSmall(14,  152, 172, G_OIL_P);
+  driveSmall(168, 306, 172, G_INTAKE);
 
-  card(4, 28, 62, 94, G_BOOST);
-  card(4, 128, 62, 94, G_OIL_P);
-  card(254, 28, 62, 94, G_GEAR);
-  card(254, 128, 62, 94, G_INTAKE);
+  // Ladedruck ueber die volle Breite
+  const Gauge& B = gauges[G_BOOST];
+  const int y = 186, h = 40;
+  dRRect(6, y, 308, h, 8, C_CARD);
+  dRRectO(6, y, 308, h, 8, C_TRACK);
+  if (gBlink && inAlarm(G_BOOST)) dRRectO(6, y, 308, h, 8, C_BAD);
+  dText(gui[G_BOOST].name, 16, y + 12, 2, ML_DATUM, C_DIM, 9);
+  dUnit(B.unit, 292, y + 12, 2, C_ACC);
+  char b[12];
+  if (B.hasValue) {
+    fmtValue(b, sizeof(b), G_BOOST, B.value);
+    dText(b, 274, y + 12, 4, MR_DATUM, valColor(G_BOOST, B.value), 14);
+  } else {
+    dText("---", 274, y + 12, 4, MR_DATUM, C_TRACK, 14);
+  }
+  gradBar(16, y + 27, 288, 7, G_BOOST);
 }
 
 // Grosse Kachel: Name oben links, Einheit oben rechts, Wert gross rechtsbuendig (NORDSCHLEIFE-Seite)
