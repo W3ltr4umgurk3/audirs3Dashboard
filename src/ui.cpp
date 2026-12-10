@@ -63,7 +63,7 @@ struct Stop { float v; uint16_t c; };
 static const Stop stOilP[]   = {{0.f, C_OK}, {7.f, C_OK}, {8.f, C_BAD}, {10.f, C_BAD}};
 static const Stop stBoost[]  = {{-1.f, C_COLD}, {-0.15f, C_COLD}, {0.15f, C_OK}, {1.0f, C_OK},
                                 {1.35f, C_AMB}, {1.5f, C_BAD}, {2.f, C_BAD}};
-static const Stop stGear[]   = {{0.f, C_COLD}, {40.f, C_COLD}, {60.f, C_OK}, {95.f, C_OK},
+static const Stop stGear[]   = {{-20.f, C_COLD}, {40.f, C_COLD}, {60.f, C_OK}, {95.f, C_OK},
                                 {105.f, C_AMB}, {110.f, C_BAD}, {130.f, C_BAD}};
 static const Stop stIntake[] = {{-20.f, C_OK}, {40.f, C_OK}, {55.f, C_AMB}, {60.f, C_BAD}, {80.f, C_BAD}};
 static const Stop stTank[]   = {{0.f, C_BAD}, {10.f, C_AMB}, {20.f, C_OK}, {60.f, C_OK}};
