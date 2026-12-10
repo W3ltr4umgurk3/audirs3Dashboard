@@ -454,6 +454,19 @@ static void consoleTick() {
   }
 }
 
+// Verbindung hart zuruecksetzen: der Link kann "zombie" sein (connected() == true, ELM antwortet aber nicht
+// mehr, z.B. Dongle haengt oder Funkstoerung im Auto). Dann hilft nur Trennen und neu verbinden.
+static void forceBtReconnect(const char* grund) {
+  Serial.printf("[OBD] Verbindung wird neu aufgebaut (%s), freier Heap: %u, groesster Block: %u\n",
+                grund, (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+  SerialBT.disconnect();
+  btConnected = false;
+  elmReady = false;
+  activeHeader = 0;
+  dataDirty = true;
+  vTaskDelay(pdMS_TO_TICKS(1500));   // Stack Zeit geben, die alte Verbindung sauber abzubauen
+}
+
 // OBD-Task: haelt die Bluetooth-Classic-Verbindung zum ELM327 und fragt alle Werte zyklisch ab.
 // Laeuft komplett getrennt von Display und BLE, damit blockierende Aufrufe (connect, Timeouts)
 // weder die Anzeige noch die App-Benachrichtigungen aufhalten.
@@ -461,6 +474,9 @@ void obdTask(void* parameter) {
   (void)parameter;
   uint32_t cycle = 0;
   uint8_t failStreak = 0;
+  uint8_t initFails = 0;
+  uint32_t lastGoodMs = millis();   // letzter Zeitpunkt mit gueltiger OBD-Antwort
+  const uint32_t NO_DATA_RESET_MS = 12000;
 
   for (;;) {
     if (!SerialBT.connected()) {
@@ -471,6 +487,7 @@ void obdTask(void* parameter) {
       Serial.println("Verbinde mit ELM327 BT...");
       SerialBT.connect(BT_MAC);            // blockiert mehrere Sekunden (Paging belegt das gemeinsame Funkmodul)
       if (!SerialBT.connected()) {
+        SerialBT.disconnect();   // halb offenen Verbindungsversuch aufraeumen, sonst bleibt der Stack ggf. haengen
         // OBD hat Vorrang: es wird dauerhaft erneut gepaged. In dieser Luecke ist das Funkmodul
         // aber frei, damit die App per BLE (Advertising alle 20-40 ms) verbinden kann.
         // Ist die BLE-Verbindung einmal aufgebaut, laeuft sie dank 4 s Supervision-Timeout weiter.
@@ -491,7 +508,13 @@ void obdTask(void* parameter) {
       elmReady = initELM();
       failStreak = 0;
       dataDirty = true;
-      if (!elmReady) vTaskDelay(pdMS_TO_TICKS(1000));
+      if (elmReady) {
+        initFails = 0;
+        lastGoodMs = millis();
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        if (++initFails >= 3) { initFails = 0; forceBtReconnect("ELM antwortet nicht auf Init"); }
+      }
       continue;
     }
 
@@ -499,6 +522,7 @@ void obdTask(void* parameter) {
     if (consoleHoldUntil) {
       if ((int32_t)(millis() - consoleHoldUntil) < 0) { vTaskDelay(pdMS_TO_TICKS(10)); continue; }
       consoleHoldUntil = 0;
+      lastGoodMs = millis();   // Konsolenpause nicht als Datenausfall werten
       activeHeader = 0;   // Konsole kann den Header geaendert haben -> Abfrage setzt ihn neu
     }
 
@@ -516,9 +540,16 @@ void obdTask(void* parameter) {
 
       if (queryGauge(idx)) {
         failStreak = 0;
+        lastGoodMs = millis();
       } else if (++failStreak >= 12) {      // ELM antwortet gar nicht mehr -> neu initialisieren
         Serial.println("[OBD] Zu viele Fehler in Folge -> ELM neu initialisieren");
         elmReady = false;
+        break;
+      }
+      // Watchdog: lange keine gueltige Antwort trotz "verbundener" Verbindung -> Link ist tot
+      if (millis() - lastGoodMs > NO_DATA_RESET_MS) {
+        forceBtReconnect("keine gueltigen Daten");
+        lastGoodMs = millis();
         break;
       }
       if (!SerialBT.connected()) break;
