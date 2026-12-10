@@ -324,7 +324,8 @@ static bool queryGaugeCore(uint8_t idx) {
       else                 gauges[idx].value = (float)hexByte(p) - 40.0f; // Ansaugtemp
     }
     else if (def.pid == 0x2104) { // Getriebe (DSG 7E1)
-      gauges[idx].value = (float)hexByte(p); 
+      // Byte0 = Grad C mit Vorzeichen (Zweierkomplement): 0xFF = -1 C, nicht 255 C
+      gauges[idx].value = (float)(int8_t)hexByte(p);
     }
     else if (def.pid == 0x11BD) { // Öltemperatur Motor ECU (UDS DID 11BD, alt: 1065)
       uint16_t raw16 = ((uint16_t)hexByte(p) << 8) | hexByte(p + 2);
